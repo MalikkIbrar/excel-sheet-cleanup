@@ -9,6 +9,8 @@ Reads the first tab of an `.xlsx` file and adds two tabs:
 
 The original tab is not edited.
 
+![Before, Clean and Problems tables](docs/result.png)
+
 ## Run
 
     pip install openpyxl
