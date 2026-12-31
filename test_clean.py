@@ -68,3 +68,19 @@ def test_text_dates_only_when_the_column_is_clear(tmp_path):
     assert sheet["A3"].number_format == "yyyy-mm-dd"
     assert sheet["C2"].value == "01/02/2026"  # could be either, left alone
     assert sheet["D2"].value == "31/02/2026"  # impossible date, column left alone
+
+
+def test_comma_decimals_and_unclear_dots(tmp_path):
+    source, target = tmp_path / "in.xlsx", tmp_path / "out.xlsx"
+    book = Workbook()
+    for row in [["Euro", "Unclear", "Mixed", "Small"],
+                ["1.200", "1.200", "12,5", "0.125"],
+                ["12,50", "3.500", "12.5", "1.125"]]:
+        book.active.append(row)
+    book.save(source)
+    clean_file(source, target)
+    sheet = load_workbook(target)["Clean"]
+    assert [sheet["A2"].value, sheet["A3"].value] == [1200, 12.5]  # 12,50 shows comma decimals
+    assert sheet["B2"].value == "1.200"  # could be 1.2 or 1200, left alone
+    assert sheet["C2"].value == "12,5"  # both styles in one column, left alone
+    assert [sheet["D2"].value, sheet["D3"].value] == [0.125, 1.125]

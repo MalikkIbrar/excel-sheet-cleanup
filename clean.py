@@ -18,15 +18,33 @@ def tidy(value):
     return value
 
 
-# Dot is the decimal mark, comma groups thousands. Leading zeros never match.
-NUMBER = re.compile(r"-?([1-9]\d{0,2}(,\d{3})+|[1-9]\d*|0)(\.\d+)?")
+# Two ways to write numbers: 1,234.5 (dot decimal) and 1.234,5 (comma decimal).
+# Leading zeros never match.
+DOT = re.compile(r"-?([1-9]\d{0,2}(,\d{3})+|[1-9]\d*|0)(\.\d+)?")
+COMMA = re.compile(r"-?([1-9]\d{0,2}(\.\d{3})+|[1-9]\d*|0)(,\d+)?")
 
 
-def as_number(value):
-    """Return the number written in a text cell, or None if unsure."""
-    if not isinstance(value, str) or not NUMBER.fullmatch(value):
+def number_style(texts):
+    """DOT or COMMA, or None if the column does not say which one it uses."""
+    dot = any(DOT.fullmatch(t) and not COMMA.fullmatch(t) for t in texts)
+    comma = any(COMMA.fullmatch(t) and not DOT.fullmatch(t) for t in texts)
+    if dot and comma:
         return None
-    plain = value.replace(",", "")
+    if comma:
+        return COMMA
+    if not dot and any("." in t for t in texts):  # 1.200 alone: 1.2 or 1200?
+        return None
+    return DOT
+
+
+def as_number(value, style):
+    """Return the number written in a text cell, or None if unsure."""
+    if not style or not isinstance(value, str) or not style.fullmatch(value):
+        return None
+    if style is COMMA:
+        plain = value.replace(".", "").replace(",", ".")
+    else:
+        plain = value.replace(",", "")
     if sum(ch.isdigit() for ch in plain) > 15:  # Excel would lose digits
         return None
     return float(plain) if "." in plain else int(plain)
@@ -35,12 +53,10 @@ def as_number(value):
 def fix_text_numbers(rows):
     """Convert a column only when every filled cell in it is a number."""
     for column in zip(*rows):
-        filled = [v for v in column if v is not None]
-        if all(isinstance(v, (int, float)) or as_number(v) is not None for v in filled):
-            index_values = [as_number(v) if isinstance(v, str) else v for v in column]
-        else:
-            index_values = list(column)
-        yield index_values
+        style = number_style([v for v in column if isinstance(v, str)])
+        numbers = [as_number(v, style) if isinstance(v, str) else v for v in column]
+        clear = all(v is None or isinstance(n, (int, float)) for v, n in zip(column, numbers))
+        yield numbers if clear else list(column)
 
 
 ISO = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})")

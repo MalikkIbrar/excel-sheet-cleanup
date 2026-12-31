@@ -20,7 +20,8 @@ The original tab is not edited.
 
 - A column is converted only when every filled cell in it is a number (or a clear date).
 - Values with a leading zero, such as phone numbers, stay as text.
-- A dot is read as the decimal mark, so European `1.200` would be read wrongly.
+- Comma decimals (`1.234,50`) are read when the column shows them. A column with only values like `1.200` is left as text, because it could mean 1.2 or 1200.
+- A column with only values like `1,200` is read as one thousand two hundred.
 - Dates like `01/02/2026` are converted only if another value in the column shows the day/month order.
 - Text starting with `=` is kept as text, not run as a formula.
 
