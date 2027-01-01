@@ -14,6 +14,8 @@ from openpyxl.utils import get_column_letter
 def tidy(value):
     """Trim and collapse spaces in text; leave numbers and dates alone."""
     if isinstance(value, str):
+        # Invisible zero-width space and BOM are not whitespace to split().
+        value = value.replace("\u200b", "").replace("\ufeff", "")
         return " ".join(value.split()) or None
     return value
 
@@ -140,9 +142,20 @@ def write_sheet(book, title, header, rows):
     sheet.auto_filter.ref = sheet.dimensions
 
 
+def read_values(source, sheet):
+    """Rows of the first tab, with each formula replaced by its saved result."""
+    results = load_workbook(source, data_only=True).worksheets[0]
+    for row in sheet.iter_rows():
+        for cell in row:
+            if cell.data_type == "f" and results[cell.coordinate].value is None:
+                raise ValueError(f"formula in {cell.coordinate} has no saved result; "
+                                 "open the file in Excel, save it and run again")
+    return [list(r) for r in results.iter_rows(values_only=True)]
+
+
 def clean_file(source, target):
     book = load_workbook(source)
-    values = [list(r) for r in book.worksheets[0].iter_rows(values_only=True)]
+    values = read_values(source, book.worksheets[0])
     if not values:
         raise ValueError("first tab is empty")
     header = [tidy(v) for v in values[0]]

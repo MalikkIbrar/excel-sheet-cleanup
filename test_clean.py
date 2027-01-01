@@ -1,8 +1,11 @@
+import re
 from datetime import datetime
+from zipfile import ZipFile
 
+import pytest
 from openpyxl import Workbook, load_workbook
 
-from clean import clean_file
+from clean import clean_file, split_rows
 
 
 def make(path):
@@ -84,3 +87,44 @@ def test_comma_decimals_and_unclear_dots(tmp_path):
     assert sheet["B2"].value == "1.200"  # could be 1.2 or 1200, left alone
     assert sheet["C2"].value == "12,5"  # both styles in one column, left alone
     assert [sheet["D2"].value, sheet["D3"].value] == [0.125, 1.125]
+
+
+def test_invisible_characters_do_not_hide_duplicates():
+    clean, problems = split_rows([["Sara Khan", 1], ["\ufeffSara Khan\u200b", 1], ["\u200b", None]])
+    assert clean == [["Sara Khan", 1]]
+    assert [p[:2] for p in problems] == [(3, "same as row 2")]
+
+
+def make_formula(path, cached=None):
+    """openpyxl cannot save a formula result, so write it into the XML as Excel would."""
+    book = Workbook()
+    book.active.append(["Qty", "Total"])
+    book.active.append([2, "=A2*5"])
+    book.save(path)
+    if cached is None:
+        return
+    with ZipFile(path) as old:
+        parts = {name: old.read(name) for name in old.namelist()}
+    name = "xl/worksheets/sheet1.xml"
+    xml, count = re.subn(rb"</f><v\s*/>|</f><v></v>", f"</f><v>{cached}</v>".encode(), parts[name])
+    assert count == 1
+    parts[name] = xml
+    with ZipFile(path, "w") as new:
+        for part, data in parts.items():
+            new.writestr(part, data)
+
+
+def test_formula_cell_gives_its_saved_result(tmp_path):
+    source, target = tmp_path / "in.xlsx", tmp_path / "out.xlsx"
+    make_formula(source, cached=10)
+    assert clean_file(source, target) == (1, 0)
+    book = load_workbook(target)
+    assert book["Clean"]["B2"].value == 10
+    assert book["Sheet"]["B2"].value == "=A2*5"  # original keeps the formula
+
+
+def test_formula_without_saved_result_stops(tmp_path):
+    source = tmp_path / "in.xlsx"
+    make_formula(source)
+    with pytest.raises(ValueError, match="B2"):
+        clean_file(source, tmp_path / "out.xlsx")

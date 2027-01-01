@@ -24,6 +24,7 @@ The original tab is not edited.
 - A column with only values like `1,200` is read as one thousand two hundred.
 - Dates like `01/02/2026` are converted only if another value in the column shows the day/month order.
 - Text starting with `=` is kept as text, not run as a formula.
+- Formula cells: the Clean and Problems tabs get the result Excel last saved, not the formula. If a formula has no saved result, the script stops and says which cell.
 
 ## Tests
 
